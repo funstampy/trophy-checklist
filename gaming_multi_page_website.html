@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GameZone | Trophy Checklist</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: #0f172a;
+      color: #e5e7eb;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 1rem 2rem;
+      background: #020617;
+    }
+    nav a {
+      margin-left: 1rem;
+      text-decoration: none;
+      color: #38bdf8;
+      cursor: pointer;
+    }
+    .content {
+      padding: 2rem;
+      max-width: 900px;
+      margin: auto;
+    }
+    .save-controls, .search-bar {
+      display: flex;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .save-stats {
+      margin-left: auto;
+      font-size: 0.9rem;
+      color: #a1a1aa;
+    }
+    button {
+      padding: 0.6rem 1.2rem;
+      background: #38bdf8;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    input, select, textarea {
+      padding: 0.6rem;
+      border-radius: 6px;
+      border: none;
+    }
+    .checklist {
+      background: #020617;
+      border-radius: 10px;
+      padding: 1rem;
+      min-height: 300px;
+      list-style: none;
+    }
+    .checklist li {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.4rem 0;
+      cursor: grab;
+    }
+    .checklist li.dragging {
+      opacity: 0.4;
+    }
+    .checklist li.completed {
+      opacity: 0.6;
+      text-decoration: line-through;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>🎮 GameZone</h1>
+    <nav>
+      <a>Trophies</a>
+    </nav>
+  </header>
+
+  <main class="content">
+
+    <!-- Trophy Checklist Section -->
+    <div id="trophies" class="page-section active">
+      <h2>Trophy Checklist Pages</h2>
+
+      <div class="save-controls">
+        <input id="saveName" type="text" placeholder="New Page Name" />
+        <button onclick="createSave()">New Page</button>
+      </div>
+
+      <div class="save-controls">
+        <select id="saveSelect" onchange="loadSave()"></select>
+        <button onclick="renameSave()">Rename</button>
+        <button onclick="deleteSave()">Delete</button>
+        <button onclick="savePage()">Save</button>
+        <div id="saveStats" class="save-stats">0 / 0 completed</div>
+      </div>
+
+      <div class="search-bar">
+        <input id="searchInput" type="text" placeholder="Search trophies..." oninput="filterChecklist()" />
+      </div>
+
+      <p>📋 Paste trophies (one per line):</p>
+      <textarea id="pasteArea" rows="4" style="width:100%"></textarea>
+      <button onclick="pasteTrophies()">Add Trophies</button>
+
+      <ul id="checklist" class="checklist"></ul>
+    </div>
+
+  </main>
+
+  <script>
+    let saves = JSON.parse(localStorage.getItem('trophySaves')) || {};
+    let currentSave = null;
+
+    function refreshSaves() {
+      const select = document.getElementById('saveSelect');
+      select.innerHTML = '<option value="">-- Select Page --</option>';
+      Object.keys(saves).forEach(name => {
+        const opt = document.createElement('option');
+        opt.value = name;
+        opt.textContent = name;
+        select.appendChild(opt);
+      });
+      updateSaveStats();
+    }
+
+    function updateSaveStats() {
+      const stats = document.getElementById('saveStats');
+      if (!currentSave || !Array.isArray(saves[currentSave])) {
+        stats.textContent = '0 / 0 completed';
+        return;
+      }
+      const total = saves[currentSave].length;
+      const completed = saves[currentSave].filter(t => t.done).length;
+      stats.textContent = `${completed} / ${total} completed`;
+    }
+
+    function createSave() {
+      const name = document.getElementById('saveName').value.trim();
+      if (!name || saves[name]) { alert('Invalid or duplicate name'); return; }
+      saves[name] = [];
+      currentSave = name;
+      savePage();
+      refreshSaves();
+      document.getElementById('saveSelect').value = name;
+      document.getElementById('saveName').value = '';
+      renderChecklist();
+    }
+
+    function loadSave() {
+      currentSave = document.getElementById('saveSelect').value;
+      if (!Array.isArray(saves[currentSave])) saves[currentSave] = [];
+      renderChecklist();
+    }
+
+    function pasteTrophies() {
+      if (!currentSave) { alert('Select a page first'); return; }
+      if (!Array.isArray(saves[currentSave])) saves[currentSave] = [];
+      const lines = document.getElementById('pasteArea').value.split('\n').map(l => l.trim()).filter(Boolean);
+      lines.forEach(line => saves[currentSave].push({ text: line, done: false }));
+      document.getElementById('pasteArea').value = '';
+      savePage();
+      renderChecklist();
+    }
+
+    function toggleTrophy(index) {
+      const item = saves[currentSave][index];
+      item.done = !item.done;
+      saves[currentSave].splice(index, 1);
+      item.done ? saves[currentSave].push(item) : saves[currentSave].unshift(item);
+      savePage();
+      renderChecklist();
+    }
+
+    function renderChecklist() {
+      const ul = document.getElementById('checklist');
+      ul.innerHTML = '';
+      if (!currentSave || !Array.isArray(saves[currentSave])) return;
+      const filter = document.getElementById('searchInput').value.toLowerCase();
+      saves[currentSave].forEach((item, i) => {
+        if (!item.text.toLowerCase().includes(filter)) return;
+        const li = document.createElement('li');
+        li.draggable = true;
+        if (item.done) li.classList.add('completed');
+        const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = item.done; cb.onchange = () => toggleTrophy(i);
+        const span = document.createElement('span'); span.textContent = item.text;
+        li.appendChild(cb); li.appendChild(span); ul.appendChild(li);
+      });
+      updateSaveStats();
+    }
+
+    function filterChecklist() { renderChecklist(); }
+
+    const checklist = document.getElementById('checklist');
+    checklist.addEventListener('dragover', e => {
+      e.preventDefault();
+      const dragging = document.querySelector('.dragging');
+      if (!dragging) return;
+      const afterElement = [...checklist.querySelectorAll('li:not(.dragging)')].find(li => e.clientY <= li.offsetTop + li.offsetHeight / 2);
+      if (afterElement == null) checklist.appendChild(dragging); else checklist.insertBefore(dragging, afterElement);
+    });
+
+    checklist.addEventListener('drop', () => {
+      if (!currentSave) return;
+      const items = [...checklist.children];
+      saves[currentSave] = items.map(li => ({ text: li.querySelector('span').textContent, done: li.classList.contains('completed') }));
+      savePage();
+      updateSaveStats();
+    });
+
+    function savePage() { localStorage.setItem('trophySaves', JSON.stringify(saves)); }
+    function renameSave() { if (!currentSave) return alert('Select a page first'); const newName = prompt('New page name:', currentSave); if (!newName || saves[newName]) return alert('Invalid name'); saves[newName] = saves[currentSave]; delete saves[currentSave]; currentSave = newName; savePage(); refreshSaves(); document.getElementById('saveSelect').value = newName; updateSaveStats(); }
+    function deleteSave() { if (!currentSave) return alert('Select a page first'); if (!confirm('Delete this page?')) return; delete saves[currentSave]; currentSave = null; savePage(); refreshSaves(); document.getElementById('checklist').innerHTML = ''; updateSaveStats(); }
+
+    refreshSaves();
+  </script>
+</body>
+</html>
